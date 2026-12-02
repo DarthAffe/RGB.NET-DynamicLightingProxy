@@ -133,7 +133,7 @@ internal sealed class DeviceHub : IDisposable
     /// </summary>
     /// <param name="session">The session.</param>
     /// <param name="handle">The handle of the device.</param>
-    /// <param name="cancellationToken">The token of the session, it cancels opening the device.</param>
+    /// <param name="cancellationToken">The token of the session, it cancels opening the device. Unplugging the device cancels it as well.</param>
     public async Task ClaimAsync(ClientSession session, int handle, CancellationToken cancellationToken)
     {
         DeviceState? device;
@@ -161,13 +161,14 @@ internal sealed class DeviceHub : IDisposable
         }
 
         ILampArrayHandle? opened = null;
+        using CancellationTokenSource opening = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, device.Unplugged.Token);
         try
         {
-            opened = await _backend.OpenAsync(handle, cancellationToken).ConfigureAwait(false);
+            opened = await _backend.OpenAsync(handle, opening.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (opening.IsCancellationRequested)
         {
-            // the session ends or the proxy stops
+            // the session ends, the proxy stops or the device is gone; Windows may answer the open of an unplugged device only seconds later
         }
         catch (Exception ex)
         {
@@ -295,15 +296,18 @@ internal sealed class DeviceHub : IDisposable
     private void OnDeviceRemoved(int handle)
     {
         LampArrayWriter? writer;
+        DeviceState? device;
         lock (_lock)
         {
-            if (!_devices.Remove(handle, out DeviceState? device)) return;
+            if (!_devices.Remove(handle, out device)) return;
 
             writer = TakeWriter(device);
             foreach (ClientSession session in _sessions)
                 session.Send(new DeviceRemovedMessage { Device = handle });
         }
 
+        // a claim that's still opening answers with the removal
+        device.Unplugged.Cancel();
         writer?.Dispose();
     }
 
@@ -411,6 +415,9 @@ internal sealed class DeviceHub : IDisposable
 
         // the timestamp since a claimed device isn't available
         public long? UnavailableSince { get; set; }
+
+        // canceled once it's unplugged, it ends an open that's still running; it has no timer, so it's not disposed
+        public CancellationTokenSource Unplugged { get; } = new();
     }
 
     #endregion

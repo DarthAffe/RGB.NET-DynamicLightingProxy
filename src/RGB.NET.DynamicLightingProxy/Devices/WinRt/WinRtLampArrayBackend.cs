@@ -220,7 +220,20 @@ internal sealed class WinRtLampArrayBackend : ILampArrayBackend
         string? id = _devices.FirstOrDefault(d => d.Handle == handle)?.Id;
         if (id == null) return null;
 
-        LampArray? lampArray = await LampArray.FromIdAsync(id).AsTask(cancellationToken).ConfigureAwait(false);
+        // Windows doesn't stop an open, it waits until it handed over the device, which took seconds on some devices
+        Task<LampArray> opening = LampArray.FromIdAsync(id).AsTask();
+        LampArray? lampArray;
+        try
+        {
+            lampArray = await opening.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // nothing references what it opens, so it's given back once it's done
+            _ = opening.ContinueWith(static _ => WinRtLampArrayHandle.ReleaseUnreferenced(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            throw;
+        }
+
         if (lampArray == null) return null;
 
         WinRtLampArrayHandle opened = new(lampArray);

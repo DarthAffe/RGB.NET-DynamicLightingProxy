@@ -19,7 +19,7 @@ internal sealed class WinRtLampArrayHandle : ILampArrayHandle
 
     #region Properties & Fields
 
-    private LampArray? _lampArray;
+    private volatile LampArray? _lampArray;
 
     /// <inheritdoc />
     public bool IsAvailable => _lampArray?.IsAvailable ?? false;
@@ -112,11 +112,13 @@ internal sealed class WinRtLampArrayHandle : ILampArrayHandle
     /// Right after FromIdAsync completed, its operation still holds the LampArray while it calls its completion handler, so it's collected
     /// a second time a moment later.
     /// It's a full collection, but it only runs when a device is read or released.
+    /// Both run on the thread pool: the finalizers release the LampArrays, which waits until Windows took the device back, and that took seconds
+    /// on a device that was still handed over.
     /// </remarks>
     public static void ReleaseUnreferenced()
     {
-        Collect();
-        _ = Task.Delay(SECOND_COLLECTION_DELAY).ContinueWith(_ => Collect(), TaskScheduler.Default);
+        ThreadPool.QueueUserWorkItem(static _ => Collect());
+        _ = Task.Delay(SECOND_COLLECTION_DELAY).ContinueWith(static _ => Collect(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
     private static void Collect()
@@ -127,17 +129,32 @@ internal sealed class WinRtLampArrayHandle : ILampArrayHandle
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// The handle stops right away, the LampArray is let go of on the thread pool, its calls may wait for Windows as well.
+    /// </remarks>
     public void Dispose()
     {
-        LampArray? lampArray = _lampArray;
+        LampArray? lampArray = Interlocked.Exchange(ref _lampArray, null);
         if (lampArray == null) return;
 
-        _lampArray = null;
-        lampArray.AvailabilityChanged -= OnAvailabilityChanged;
+        ThreadPool.QueueUserWorkItem(static release => release.Run(), new PendingRelease(this, lampArray), false);
+    }
 
-        // the local has to be gone before the collection
-        lampArray = null;
-        ReleaseUnreferenced();
+    #endregion
+
+    #region Types
+
+    // the LampArray is only kept in a field, so it's gone before the collection
+    private sealed class PendingRelease(WinRtLampArrayHandle handle, LampArray lampArray)
+    {
+        private LampArray? _lampArray = lampArray;
+
+        public void Run()
+        {
+            _lampArray!.AvailabilityChanged -= handle.OnAvailabilityChanged;
+            _lampArray = null;
+            ReleaseUnreferenced();
+        }
     }
 
     #endregion

@@ -95,6 +95,8 @@ While nobody claims a device the proxy leaves it to Windows, which shows its own
 {"type":"released","device":3}
 ```
 
+The proxy answers a claim once Windows handed the device over to it. That's usually a moment, but it took more than 10 seconds on some devices, for example while Windows still took the device back from an earlier claim. Give a claim that much time before you give up on the proxy. If the device is unplugged meanwhile, the claim is answered with an `error` (`unknownDevice`).
+
 Claiming a device that's yours already is answered with `claimed` again. A claim of a device someone else owns is answered with an `error` (`claimed`) that names the owner. Every claim, release and disconnect sends a `deviceChanged` to all clients, including the owner, so others know when a device becomes free.
 
 ## Availability

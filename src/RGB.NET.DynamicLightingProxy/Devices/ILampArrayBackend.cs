@@ -38,7 +38,7 @@ internal interface ILampArrayBackend : IAsyncDisposable
     /// Takes over the specified device.
     /// </summary>
     /// <param name="handle">The handle of the device.</param>
-    /// <param name="cancellationToken">The token to cancel the open.</param>
+    /// <param name="cancellationToken">The token to cancel the open. Canceling ends it right away, a device Windows opens later is given back by the backend.</param>
     /// <returns>The opened device, or <c>null</c> if it isn't there (anymore).</returns>
     Task<ILampArrayHandle?> OpenAsync(int handle, CancellationToken cancellationToken = default);
 }

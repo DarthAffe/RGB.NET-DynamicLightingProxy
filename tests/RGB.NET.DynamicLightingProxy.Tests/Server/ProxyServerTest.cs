@@ -410,6 +410,32 @@ public sealed class ProxyServerTest
     }
 
     [TestMethod]
+    public async Task UnpluggingADeviceEndsItsOpen()
+    {
+        await using TestProxy proxy = new();
+        TaskCompletionSource opening = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        proxy.Backend.Opening = async (_, cancellationToken) =>
+        {
+            opening.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return true;
+        };
+
+        await using TestClient client = (await TestClient.JoinAsync(proxy.PipeName, "Test")).client;
+        await client.SendAsync(new ClaimMessage { Device = proxy.Keyboard.Handle });
+        await opening.Task.WaitAsync(TestClient.TIMEOUT);
+
+        proxy.Backend.Unplug(proxy.Keyboard.Handle);
+
+        Assert.AreEqual(proxy.Keyboard.Handle, (await client.ReceiveAsync<DeviceRemovedMessage>()).Device);
+        Assert.AreEqual(proxy.Keyboard.Handle, (await client.ReceiveErrorAsync(ErrorCodes.UNKNOWN_DEVICE)).Device);
+
+        // the session goes on
+        proxy.Backend.Opening = null;
+        await ClaimAsync(client, proxy.Strip.Handle);
+    }
+
+    [TestMethod]
     public async Task ASecondProxyCantTakeThePipe()
     {
         await using TestProxy proxy = new();
