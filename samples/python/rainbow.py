@@ -86,6 +86,8 @@ class Rainbow:
                 self.claiming.discard(handle)
                 if message["code"] == "claimed":
                     print(f"{self.name(handle)} is claimed by {message['owner']['client']}, waiting for it.")
+                elif message["code"] == "unknownDevice" and handle not in self.devices:
+                    pass  # colors that crossed its deviceRemoved
                 else:
                     print(f"Error {message['code']}: {message['message']}")
             # everything else (and types newer than this sample) is ignored

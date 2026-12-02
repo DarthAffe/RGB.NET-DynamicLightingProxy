@@ -25,6 +25,9 @@ internal sealed class WinRtLampArrayBackend : ILampArrayBackend
 
     private const double MILLIMETERS_PER_METER = 1000;
 
+    // it took about 4 ms, a device that isn't shown takes that long to claim
+    private static readonly TimeSpan OPEN_AVAILABILITY_TIMEOUT = TimeSpan.FromMilliseconds(250);
+
     #endregion
 
     #region Properties & Fields
@@ -212,7 +215,20 @@ internal sealed class WinRtLampArrayBackend : ILampArrayBackend
         if (id == null) return null;
 
         LampArray? lampArray = await LampArray.FromIdAsync(id).AsTask(cancellationToken).ConfigureAwait(false);
-        return lampArray == null ? null : new WinRtLampArrayHandle(lampArray);
+        if (lampArray == null) return null;
+
+        WinRtLampArrayHandle opened = new(lampArray);
+        try
+        {
+            // right after opening Windows reports the device as not available for a few ms, the clients shouldn't see that
+            await opened.WaitUntilAvailableAsync(OPEN_AVAILABILITY_TIMEOUT, cancellationToken).ConfigureAwait(false);
+            return opened;
+        }
+        catch
+        {
+            opened.Dispose();
+            throw;
+        }
     }
 
     /// <inheritdoc />

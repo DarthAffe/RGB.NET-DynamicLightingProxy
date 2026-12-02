@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Windows.Devices.Lights;
 using Windows.UI;
@@ -53,6 +54,40 @@ internal sealed class WinRtLampArrayHandle : ILampArrayHandle
         if (_lampArray == null) return;
 
         AvailabilityChanged?.Invoke(sender.IsAvailable);
+    }
+
+    /// <summary>
+    /// Waits until the device is available, at most for the specified time.
+    /// </summary>
+    /// <param name="timeout">How long to wait at most.</param>
+    /// <param name="cancellationToken">The token to cancel the wait.</param>
+    /// <returns>Whether the device is available.</returns>
+    public async Task<bool> WaitUntilAvailableAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        TaskCompletionSource available = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnChanged(bool isAvailable)
+        {
+            if (isAvailable)
+                available.TrySetResult();
+        }
+
+        AvailabilityChanged += OnChanged;
+        try
+        {
+            // it may have become available before the handler was there
+            if (IsAvailable) return true;
+
+            await available.Task.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return IsAvailable;
+        }
+        finally
+        {
+            AvailabilityChanged -= OnChanged;
+        }
     }
 
     /// <inheritdoc />
