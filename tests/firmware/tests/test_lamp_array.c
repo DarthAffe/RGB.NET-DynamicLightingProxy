@@ -365,9 +365,9 @@ static void the_debug_report_counts_the_reports(void)
     CHECK(get_u16(buffer + 12 + 10) == 1); // control written once
     CHECK(get_u16(buffer + 24) == 1);      // and rejected
     CHECK(buffer[28] == 1);
-    CHECK(buffer[46] == LAMP_ARRAY_REPORT_CONTROL);
-    CHECK(buffer[47] == 1);
-    CHECK(buffer[48] == 2);
+    CHECK(buffer[43] == LAMP_ARRAY_REPORT_CONTROL);
+    CHECK(buffer[44] == 1);
+    CHECK(buffer[45] == 2);
 
     take_control();
     CHECK(range(LAMP_ARRAY_UPDATE_COMPLETE, 0, 1, 1, 2, 3, 1));
@@ -376,7 +376,14 @@ static void the_debug_report_counts_the_reports(void)
     CHECK(buffer[30] == LAMP_ARRAY_RANGE_UPDATE_LENGTH);
     CHECK(buffer[31] == LAMP_ARRAY_UPDATE_COMPLETE);
     CHECK(buffer[36] == 1);
-    CHECK((buffer[58] == 1) && (buffer[59] == 2) && (buffer[60] == 3) && (buffer[61] == 1));
+    CHECK((buffer[55] == 1) && (buffer[56] == 2) && (buffer[57] == 3) && (buffer[58] == 1));
+
+    // the firmware fills in the restarts
+    _array.resets = 3;
+    _array.reset_stage = 4;
+    _array.reset_report = LAMP_ARRAY_REPORT_MULTI_UPDATE;
+    CHECK(lamp_array_get_report(&_array, LAMP_ARRAY_REPORT_DEBUG, buffer, sizeof(buffer)) == LAMP_ARRAY_DEBUG_LENGTH);
+    CHECK((buffer[59] == 3) && (buffer[60] == 4) && (buffer[61] == LAMP_ARRAY_REPORT_MULTI_UPDATE));
 }
 
 int main(void)

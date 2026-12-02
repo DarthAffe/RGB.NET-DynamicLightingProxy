@@ -43,6 +43,6 @@ pico_set_program_version(LampArray "1.0")
 pico_enable_stdio_uart(LampArray 0)
 pico_enable_stdio_usb(LampArray 0)
 
-target_link_libraries(LampArray PRIVATE pico_stdlib hardware_pio hardware_pwm hardware_flash tinyusb_device)
+target_link_libraries(LampArray PRIVATE pico_stdlib hardware_pio hardware_pwm hardware_flash hardware_watchdog tinyusb_device)
 
 pico_add_extra_outputs(LampArray)

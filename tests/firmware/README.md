@@ -21,10 +21,15 @@ Windows holds the LampArray collection exclusively, so nothing else can read it.
 | 24 | reports dropped because of an error (u16) |
 | 26 | updates ignored while autonomous (u16) |
 | 28 | autonomous mode (u8) |
-| 29 | the last report set: id, length, first 15 bytes |
-| 46 | the last dropped report: id, length, first 8 bytes |
-| 56 | frames sent to the strip (u16) |
-| 58 | what lamp 0 shows: R, G, B, intensity |
+| 29 | the last report set: id, length, first 12 bytes |
+| 43 | the last dropped report: id, length, first 8 bytes |
+| 53 | frames sent to the strip (u16) |
+| 55 | what lamp 0 shows: R, G, B, intensity |
+| 59 | restarts by the watchdog (u8) |
+| 60 | what the firmware did when the watchdog restarted it: 0 idle, 1 USB, 2 GET_REPORT, 3 SET_REPORT, 4 rainbow, 5 strip output |
+| 61 | the last report id it got before |
+
+A firmware that hangs for a second is restarted by the watchdog. It shows up as unplugged and plugged in again, and the restart is counted until the Pico loses power.
 
 ## Build
 It needs the pico-sdk 2.3.1, the same setup as the RGB.NET-PicoPi firmware:

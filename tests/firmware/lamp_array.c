@@ -343,7 +343,8 @@ static void keep(uint8_t *id, uint8_t *length, uint8_t *bytes, uint8_t capacity,
 }
 
 // 0: get counts by report id (u16, ids 1-6), 12: set counts, 24: rejected (u16), 26: ignored (u16), 28: autonomous,
-// 29: last set report (id, length, 15 bytes), 46: last rejected report (id, length, 8 bytes), 56: frames shown (u16), 58: what lamp 0 shows (RGBI)
+// 29: last set report (id, length, 12 bytes), 43: last rejected report (id, length, 8 bytes), 53: frames shown (u16), 55: what lamp 0 shows (RGBI),
+// 59: restarts by the watchdog, 60: what the firmware did then, 61: the last report id it got before
 static uint16_t get_debug(const lamp_array *array, uint8_t *buffer)
 {
     memset(buffer, 0, LAMP_ARRAY_DEBUG_LENGTH);
@@ -359,14 +360,17 @@ static uint16_t get_debug(const lamp_array *array, uint8_t *buffer)
     buffer[29] = array->last_set_id;
     buffer[30] = array->last_set_length;
     memcpy(buffer + 31, array->last_set, LAMP_ARRAY_DEBUG_SET_BYTES);
-    buffer[46] = array->last_rejected_id;
-    buffer[47] = array->last_rejected_length;
-    memcpy(buffer + 48, array->last_rejected, LAMP_ARRAY_DEBUG_REJECTED_BYTES);
-    put_u16(buffer + 56, array->frames_shown);
-    buffer[58] = array->shown[0].red;
-    buffer[59] = array->shown[0].green;
-    buffer[60] = array->shown[0].blue;
-    buffer[61] = array->shown[0].intensity;
+    buffer[43] = array->last_rejected_id;
+    buffer[44] = array->last_rejected_length;
+    memcpy(buffer + 45, array->last_rejected, LAMP_ARRAY_DEBUG_REJECTED_BYTES);
+    put_u16(buffer + 53, array->frames_shown);
+    buffer[55] = array->shown[0].red;
+    buffer[56] = array->shown[0].green;
+    buffer[57] = array->shown[0].blue;
+    buffer[58] = array->shown[0].intensity;
+    buffer[59] = array->resets;
+    buffer[60] = array->reset_stage;
+    buffer[61] = array->reset_report;
     return LAMP_ARRAY_DEBUG_LENGTH;
 }
 

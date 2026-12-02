@@ -17,7 +17,7 @@
 // a vendor collection beside the LampArray, Windows doesn't lock it, so it shows what the host sent
 #define LAMP_ARRAY_REPORT_DEBUG 7
 #define LAMP_ARRAY_DEBUG_LENGTH 62
-#define LAMP_ARRAY_DEBUG_SET_BYTES 15
+#define LAMP_ARRAY_DEBUG_SET_BYTES 12
 #define LAMP_ARRAY_DEBUG_REJECTED_BYTES 8
 
 // the lengths of the reports, without the report id
@@ -108,6 +108,9 @@ typedef struct
     uint8_t last_rejected_length;
     uint8_t last_rejected[LAMP_ARRAY_DEBUG_REJECTED_BYTES];
     uint16_t frames_shown; // counted by the output, for the debug report
+    uint8_t resets;        // the restarts by the watchdog, set by the firmware for the debug report
+    uint8_t reset_stage;   // what the firmware did when the watchdog restarted it
+    uint8_t reset_report;  // the last report id it got before
     lamp_array_color pending[LAMP_ARRAY_MAX_LAMPS]; // written by the updates
     lamp_array_color shown[LAMP_ARRAY_MAX_LAMPS];   // what the lamps show
 } lamp_array;

@@ -3,6 +3,7 @@
 #include "hardware/pio.h"
 #include "hardware/pwm.h"
 #include "hardware/sync.h"
+#include "hardware/watchdog.h"
 #include "ws2812.pio.h"
 #include "tusb.h"
 
@@ -41,6 +42,21 @@
 #define LED_TIME_US ((24 * 1000000) / BIT_RATE)
 #define LATCH_US 300
 #define AUTONOMOUS_FRAME_US 20000
+
+// a firmware that hangs is restarted, the scratch registers 0-3 of the watchdog keep what it did across the restart
+#define WATCHDOG_MS 1000
+#define WATCHDOG_MAGIC 0x4C414D50 // "LAMP"
+#define SCRATCH_MAGIC 0
+#define SCRATCH_RESETS 1
+#define SCRATCH_STAGE 2
+#define SCRATCH_REPORT 3
+
+#define STAGE_IDLE 0
+#define STAGE_USB 1
+#define STAGE_GET_REPORT 2
+#define STAGE_SET_REPORT 3
+#define STAGE_AUTONOMOUS 4
+#define STAGE_SHOW 5
 
 // the keyboard usages (page 0x07) of the keys the first lamps sit under, in lamp order.
 // Next to plain letters there are the keys that move between layouts (Y and Z on QWERTZ) and the OEM and ISO keys, whose virtual key depends on the layout.
@@ -206,6 +222,37 @@ static void autonomous_frame(uint64_t now_us)
     lamp_array_show_autonomous(&_lamp_array, _autonomous);
 }
 
+//#### WATCHDOG ####
+
+static void set_stage(uint32_t stage)
+{
+    watchdog_hw->scratch[SCRATCH_STAGE] = stage;
+}
+
+static void init_watchdog(void)
+{
+    // only a restart by the timeout counts, not one asked for by picotool
+    if (watchdog_enable_caused_reboot() && (watchdog_hw->scratch[SCRATCH_MAGIC] == WATCHDOG_MAGIC))
+    {
+        uint32_t resets = watchdog_hw->scratch[SCRATCH_RESETS] + 1;
+        watchdog_hw->scratch[SCRATCH_RESETS] = resets;
+        _lamp_array.resets = (uint8_t)((resets > 255) ? 255 : resets);
+        _lamp_array.reset_stage = (uint8_t)watchdog_hw->scratch[SCRATCH_STAGE];
+        _lamp_array.reset_report = (uint8_t)watchdog_hw->scratch[SCRATCH_REPORT];
+    }
+    else
+    {
+        watchdog_hw->scratch[SCRATCH_MAGIC] = WATCHDOG_MAGIC;
+        watchdog_hw->scratch[SCRATCH_RESETS] = 0;
+    }
+
+    set_stage(STAGE_IDLE);
+    watchdog_hw->scratch[SCRATCH_REPORT] = 0;
+
+    // paused while a debugger halts the cores
+    watchdog_enable(WATCHDOG_MS, true);
+}
+
 //#### USB ####
 
 uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t report_type, uint8_t *buffer, uint16_t reqlen)
@@ -213,6 +260,8 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
     (void)itf;
     if (report_type != HID_REPORT_TYPE_FEATURE) return 0;
 
+    set_stage(STAGE_GET_REPORT);
+    watchdog_hw->scratch[SCRATCH_REPORT] = report_id;
     return lamp_array_get_report(&_lamp_array, report_id, buffer, reqlen);
 }
 
@@ -221,6 +270,8 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t rep
     (void)itf;
     if (report_type != HID_REPORT_TYPE_FEATURE) return;
 
+    set_stage(STAGE_SET_REPORT);
+    watchdog_hw->scratch[SCRATCH_REPORT] = report_id;
     lamp_array_set_report(&_lamp_array, report_id, buffer, bufsize);
 }
 
@@ -237,6 +288,7 @@ static void setup(void)
     init_output();
 
     tusb_init();
+    init_watchdog();
 }
 
 int main(void)
@@ -246,6 +298,9 @@ int main(void)
     uint64_t next_frame = 0;
     while (true)
     {
+        watchdog_update();
+
+        set_stage(STAGE_USB);
         tud_task();
 
         // the strip gets a frame on every change and is refreshed in between, like the strips of the PicoPi firmware
@@ -254,13 +309,21 @@ int main(void)
         if (refresh)
         {
             if (_lamp_array.autonomous)
+            {
+                set_stage(STAGE_AUTONOMOUS);
                 autonomous_frame(now);
+            }
 
             next_frame = now + AUTONOMOUS_FRAME_US;
         }
 
         if (lamp_array_take_changed(&_lamp_array) || refresh)
+        {
+            set_stage(STAGE_SHOW);
             show(_lamp_array.shown);
+        }
+
+        set_stage(STAGE_IDLE);
     }
 
     return 0;
