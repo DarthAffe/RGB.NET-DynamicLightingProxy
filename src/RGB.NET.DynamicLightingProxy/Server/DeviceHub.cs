@@ -67,6 +67,21 @@ internal sealed class DeviceHub : IDisposable
     }
 
     /// <summary>
+    /// Gets what the proxy does right now.
+    /// </summary>
+    /// <returns>The devices and the clients.</returns>
+    public ProxyStatus GetStatus()
+    {
+        lock (_lock)
+        {
+            DeviceStatus[] devices = [.. _devices.Values.OrderBy(d => d.Description.Handle)
+                                                        .Select(d => new DeviceStatus(d.Description.Handle, d.Description.Name, d.Description.Kind, d.Owner?.ClientName, d.IsAvailable,
+                                                                                      d.UnavailableSince is long since ? _timeProvider.GetElapsedTime(since) : null))];
+            return new ProxyStatus(devices, [.. _sessions.Select(s => s.ClientName)]);
+        }
+    }
+
+    /// <summary>
     /// Adds the specified session after its hello and sends it the welcome with all devices.
     /// </summary>
     /// <param name="session">The session.</param>
@@ -172,7 +187,7 @@ internal sealed class DeviceHub : IDisposable
                 LampArrayWriter writer = new(opened, device.Description.Lamps.Count, device.Description.MinUpdateInterval, _timeProvider, _logger);
                 writer.AvailabilityChanged += isAvailable => OnAvailabilityChanged(device, writer, isAvailable);
                 device.Writer = writer;
-                device.IsAvailable = writer.IsAvailable;
+                SetAvailable(device, writer.IsAvailable);
                 opened = null;
 
                 Log.DeviceClaimed(_logger, handle, session.ClientName);
@@ -291,10 +306,17 @@ internal sealed class DeviceHub : IDisposable
         {
             if ((device.Writer != writer) || (device.IsAvailable == isAvailable)) return;
 
-            device.IsAvailable = isAvailable;
+            SetAvailable(device, isAvailable);
             Log.AvailabilityChanged(_logger, device.Description.Handle, isAvailable);
             SendChanged(device);
         }
+    }
+
+    // under the lock
+    private void SetAvailable(DeviceState device, bool isAvailable)
+    {
+        device.IsAvailable = isAvailable;
+        device.UnavailableSince = isAvailable ? null : device.UnavailableSince ?? _timeProvider.GetTimestamp();
     }
 
     // under the lock, the writer has to be disposed outside of it
@@ -304,6 +326,7 @@ internal sealed class DeviceHub : IDisposable
         device.Writer = null;
         device.Owner = null;
         device.IsAvailable = null;
+        device.UnavailableSince = null;
         return writer;
     }
 
@@ -378,6 +401,9 @@ internal sealed class DeviceHub : IDisposable
         public LampArrayWriter? Writer { get; set; }
 
         public bool? IsAvailable { get; set; }
+
+        // the timestamp since a claimed device isn't available
+        public long? UnavailableSince { get; set; }
     }
 
     #endregion

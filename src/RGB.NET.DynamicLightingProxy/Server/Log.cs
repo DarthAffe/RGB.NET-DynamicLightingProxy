@@ -10,8 +10,11 @@ internal static partial class Log
 {
     #region Methods
 
-    [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "RGB.NET Dynamic Lighting Proxy {Version} starts{Simulation}.")]
-    public static partial void Starting(ILogger logger, string version, string simulation);
+    [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "RGB.NET Dynamic Lighting Proxy {Version} starts{Simulation} (packaged: {IsPackaged}).")]
+    public static partial void Starting(ILogger logger, string version, string simulation, bool isPackaged);
+
+    [LoggerMessage(EventId = 3, Level = LogLevel.Information, Message = "RGB.NET Dynamic Lighting Proxy stopped.")]
+    public static partial void Stopped(ILogger logger);
 
     [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "The pipe {PipeName} is taken, another proxy runs already.")]
     public static partial void PipeTaken(ILogger logger, Exception exception, string pipeName);

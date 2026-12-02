@@ -1,14 +1,14 @@
 using System;
 using System.ComponentModel;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
-using System.Threading.Tasks;
+using RGB.NET.DynamicLightingProxy.App;
 using RGB.NET.DynamicLightingProxy.Devices;
 using RGB.NET.DynamicLightingProxy.Logging;
 using RGB.NET.DynamicLightingProxy.Protocol;
 using RGB.NET.DynamicLightingProxy.Server;
+using RGB.NET.DynamicLightingProxy.Tray;
 
 namespace RGB.NET.DynamicLightingProxy;
 
@@ -17,34 +17,56 @@ namespace RGB.NET.DynamicLightingProxy;
 /// </summary>
 /// <remarks>
 /// Arguments: --simulate (simulated devices instead of the ones of Windows), --pipe &lt;name&gt; (another pipe than the one of the protocol).
+/// It runs until it's ended through its tray icon or the session ends. A second start with the same pipe ends right away.
 /// </remarks>
 internal static class Program
 {
+    #region Constants
+
+    private const string NAME = "RGB.NET Dynamic Lighting Proxy";
+
+    #endregion
+
     #region Methods
 
-    private static async Task<int> Main(string[] args)
+    private static int Main(string[] args)
     {
         bool simulate = args.Contains("--simulate");
         string pipeName = GetValue(args, "--pipe") ?? ProtocolConstants.PIPE_NAME;
         string version = GetVersion();
 
-        using FileLogger logger = new(Path.Combine(Path.GetTempPath(), "RGB.NET.DynamicLightingProxy.log"));
-        Server.Log.Starting(logger, version, simulate ? " with simulated devices" : string.Empty);
+        // one proxy per pipe in the session, a second start (from the start menu or with Windows) just leaves
+        using Mutex instance = new(true, $@"Local\{pipeName}.Instance", out bool isFirst);
+        if (!isFirst) return 0;
 
-        await using ILampArrayBackend backend = simulate ? new SimulatedLampArrayBackend() : new WinRtLampArrayBackend(logger);
-        await using ProxyServer server = new(backend, new ProxyServerOptions { PipeName = pipeName, ProxyVersion = version }, logger);
+        using FileLogger logger = new(AppEnvironment.PrepareLogFile());
+        Server.Log.Starting(logger, version, simulate ? " with simulated devices" : string.Empty, AppEnvironment.IsPackaged);
+
+        ILampArrayBackend backend = simulate ? new SimulatedLampArrayBackend() : new WinRtLampArrayBackend(logger);
+        ProxyServer server = new(backend, new ProxyServerOptions { PipeName = pipeName, ProxyVersion = version }, logger);
         try
         {
-            server.Start();
+            try
+            {
+                server.Start();
+            }
+            catch (Win32Exception ex)
+            {
+                Server.Log.PipeTaken(logger, ex, pipeName);
+                return 1;
+            }
+
+            using TrayIcon tray = new(server.GetStatus, $"{NAME} {version}{(simulate ? " (simulated)" : string.Empty)}", logger.Path, logger);
+            tray.Run();
         }
-        catch (Win32Exception ex)
+        finally
         {
-            Server.Log.PipeTaken(logger, ex, pipeName);
-            return 1;
+            // gives the claimed devices back to Windows
+            server.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            backend.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            Server.Log.Stopped(logger);
         }
 
-        // the tray will end it, until then it runs until the process is ended
-        await Task.Delay(Timeout.Infinite).ConfigureAwait(false);
         return 0;
     }
 

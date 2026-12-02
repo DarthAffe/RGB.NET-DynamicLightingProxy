@@ -114,6 +114,12 @@ internal sealed class ProxyServer : IAsyncDisposable
             await pipe.DisposeAsync().ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Gets what the proxy does right now.
+    /// </summary>
+    /// <returns>The devices and the clients.</returns>
+    public ProxyStatus GetStatus() => _hub.GetStatus();
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
