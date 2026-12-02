@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RGB.NET.DynamicLightingProxy/RGB.NET.DynamicLightingProxy.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RGB.NET.DynamicLightingProxy.Tests/RGB.NET.DynamicLightingProxy.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="PROTOCOL.md" />
+    <File Path="protocol.schema.json" />
+    <File Path="README.md" />
+  </Folder>
+</Solution>

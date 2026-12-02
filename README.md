@@ -7,6 +7,9 @@ Windows only hands the background control of LampArrays to packaged apps that de
 ## Status
 Prototype. It cycles all LampArrays through red, green and blue, and takes one-line commands over the pipe `RGB.NET.DynamicLightingProxy`: `status`, `color <r> <g> <b>`, `cycle`, `quit`. `pipe.ps1` sends one.
 
+## Protocol
+The protocol other apps use to talk to the proxy is described in [PROTOCOL.md](PROTOCOL.md), every message also in [protocol.schema.json](protocol.schema.json). The prototype doesn't speak it yet.
+
 ## Build and install (local)
 ```
 .\build.ps1

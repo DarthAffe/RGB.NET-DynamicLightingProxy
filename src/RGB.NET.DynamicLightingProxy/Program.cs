@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
@@ -157,9 +158,9 @@ internal static class Program
                 {
                     StringBuilder status = new();
                     foreach (LampArray lampArray in _lampArrays.Values)
-                        status.AppendLine($"{lampArray.HardwareVendorId:X4}:{lampArray.HardwareProductId:X4} {lampArray.LampCount} lamps, enabled {lampArray.IsEnabled}, available {lampArray.IsAvailable}, connected {lampArray.IsConnected}");
+                        status.AppendLine(CultureInfo.InvariantCulture, $"{lampArray.HardwareVendorId:X4}:{lampArray.HardwareProductId:X4} {lampArray.LampCount} lamps, enabled {lampArray.IsEnabled}, available {lampArray.IsAvailable}, connected {lampArray.IsConnected}");
 
-                    status.AppendLine($"color {_color.R} {_color.G} {_color.B}, cycling {_cycle}");
+                    status.AppendLine(CultureInfo.InvariantCulture, $"color {_color.R} {_color.G} {_color.B}, cycling {_cycle}");
                     status.AppendLine("--- log ---");
                     foreach (string line in _log)
                         status.AppendLine(line);

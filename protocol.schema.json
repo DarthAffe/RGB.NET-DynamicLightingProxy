@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/DarthAffe/RGB.NET-DynamicLightingProxy/protocol.schema.json",
+  "title": "RGB.NET Dynamic Lighting Proxy, protocol v1",
+  "description": "One message of the protocol, see PROTOCOL.md. Fields that aren't listed are allowed, receivers ignore them.",
+  "oneOf": [
+    { "$ref": "#/$defs/clientMessage" },
+    { "$ref": "#/$defs/proxyMessage" }
+  ],
+  "$defs": {
+    "clientMessage": {
+      "description": "A message from a client to the proxy.",
+      "oneOf": [
+        { "$ref": "#/$defs/hello" },
+        { "$ref": "#/$defs/claim" },
+        { "$ref": "#/$defs/release" },
+        { "$ref": "#/$defs/colors" }
+      ]
+    },
+    "proxyMessage": {
+      "description": "A message from the proxy to a client.",
+      "oneOf": [
+        { "$ref": "#/$defs/welcome" },
+        { "$ref": "#/$defs/claimed" },
+        { "$ref": "#/$defs/released" },
+        { "$ref": "#/$defs/deviceAdded" },
+        { "$ref": "#/$defs/deviceRemoved" },
+        { "$ref": "#/$defs/deviceChanged" },
+        { "$ref": "#/$defs/error" }
+      ]
+    },
+
+    "handle": {
+      "description": "The handle of a device, unique while the proxy runs.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "millimeters": {
+      "type": "number"
+    },
+    "milliseconds": {
+      "type": "number",
+      "minimum": 0
+    },
+    "color": {
+      "description": "RRGGBB in hexadecimal.",
+      "type": "string",
+      "pattern": "^[0-9A-Fa-f]{6}$"
+    },
+    "owner": {
+      "description": "Who claimed the device, null if nobody did.",
+      "type": ["object", "null"],
+      "required": ["client", "you"],
+      "properties": {
+        "client": { "type": "string" },
+        "you": { "description": "True if it's the session that receives the message.", "type": "boolean" }
+      }
+    },
+    "available": {
+      "description": "Whether the colors sent to the device are shown, null while nobody claims it.",
+      "type": ["boolean", "null"]
+    },
+    "lamp": {
+      "type": "object",
+      "required": ["x", "y", "z", "purposes", "levels", "fixedColor", "latency", "virtualKey", "usage"],
+      "properties": {
+        "x": { "$ref": "#/$defs/millimeters" },
+        "y": { "$ref": "#/$defs/millimeters" },
+        "z": { "$ref": "#/$defs/millimeters" },
+        "purposes": {
+          "description": "control, accent, branding, status, illumination, presentation; unknown values may be added.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "levels": {
+          "type": "object",
+          "required": ["red", "green", "blue", "intensity"],
+          "properties": {
+            "red": { "type": "integer", "minimum": 0 },
+            "green": { "type": "integer", "minimum": 0 },
+            "blue": { "type": "integer", "minimum": 0 },
+            "intensity": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "fixedColor": {
+          "description": "The color of a lamp that can only be dimmed, null for one that can show any color.",
+          "anyOf": [{ "$ref": "#/$defs/color" }, { "type": "null" }]
+        },
+        "latency": { "$ref": "#/$defs/milliseconds" },
+        "virtualKey": { "description": "The Windows virtual key, 0 for none.", "type": "integer", "minimum": 0, "maximum": 255 },
+        "usage": { "description": "The HID keyboard usage (page 0x07), 0 for none.", "type": "integer", "minimum": 0, "maximum": 65535 }
+      }
+    },
+    "device": {
+      "type": "object",
+      "required": ["device", "id", "name", "vendorId", "productId", "version", "kind", "size", "minUpdateInterval", "available", "owner", "lamps"],
+      "properties": {
+        "device": { "$ref": "#/$defs/handle" },
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "vendorId": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "productId": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "version": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "kind": {
+          "description": "undefined, keyboard, mouse, gameController, peripheral, scene, notification, chassis, wearable, furniture, art, headset, microphone, speaker; unknown values may be added.",
+          "type": "string"
+        },
+        "size": {
+          "type": "object",
+          "required": ["width", "height", "depth"],
+          "properties": {
+            "width": { "$ref": "#/$defs/millimeters" },
+            "height": { "$ref": "#/$defs/millimeters" },
+            "depth": { "$ref": "#/$defs/millimeters" }
+          }
+        },
+        "minUpdateInterval": { "$ref": "#/$defs/milliseconds" },
+        "available": { "$ref": "#/$defs/available" },
+        "owner": { "$ref": "#/$defs/owner" },
+        "lamps": { "type": "array", "items": { "$ref": "#/$defs/lamp" } }
+      }
+    },
+
+    "hello": {
+      "description": "The first message of a client.",
+      "type": "object",
+      "required": ["type", "protocol", "client"],
+      "properties": {
+        "type": { "const": "hello" },
+        "protocol": { "type": "integer", "minimum": 1 },
+        "client": { "description": "The name shown to the user and to other clients.", "type": "string" }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "required": ["type", "device"],
+      "properties": {
+        "type": { "const": "claim" },
+        "device": { "$ref": "#/$defs/handle" }
+      }
+    },
+    "release": {
+      "type": "object",
+      "required": ["type", "device"],
+      "properties": {
+        "type": { "const": "release" },
+        "device": { "$ref": "#/$defs/handle" }
+      }
+    },
+    "colors": {
+      "description": "The colors of all lamps of a device, in lamp index order.",
+      "type": "object",
+      "required": ["type", "device", "colors"],
+      "properties": {
+        "type": { "const": "colors" },
+        "device": { "$ref": "#/$defs/handle" },
+        "colors": { "type": "string", "pattern": "^([0-9A-Fa-f]{6})*$" }
+      }
+    },
+
+    "welcome": {
+      "description": "The reply to hello.",
+      "type": "object",
+      "required": ["type", "protocol", "proxy", "devices"],
+      "properties": {
+        "type": { "const": "welcome" },
+        "protocol": { "type": "integer", "minimum": 1 },
+        "proxy": { "description": "The version of the proxy.", "type": "string" },
+        "devices": { "type": "array", "items": { "$ref": "#/$defs/device" } }
+      }
+    },
+    "claimed": {
+      "type": "object",
+      "required": ["type", "device"],
+      "properties": {
+        "type": { "const": "claimed" },
+        "device": { "$ref": "#/$defs/handle" }
+      }
+    },
+    "released": {
+      "type": "object",
+      "required": ["type", "device"],
+      "properties": {
+        "type": { "const": "released" },
+        "device": { "$ref": "#/$defs/handle" }
+      }
+    },
+    "deviceAdded": {
+      "description": "A device was plugged in, the message carries all fields of the device.",
+      "allOf": [{ "$ref": "#/$defs/device" }],
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "deviceAdded" }
+      }
+    },
+    "deviceRemoved": {
+      "type": "object",
+      "required": ["type", "device"],
+      "properties": {
+        "type": { "const": "deviceRemoved" },
+        "device": { "$ref": "#/$defs/handle" }
+      }
+    },
+    "deviceChanged": {
+      "type": "object",
+      "required": ["type", "device", "available", "owner"],
+      "properties": {
+        "type": { "const": "deviceChanged" },
+        "device": { "$ref": "#/$defs/handle" },
+        "available": { "$ref": "#/$defs/available" },
+        "owner": { "$ref": "#/$defs/owner" }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": ["type", "code", "message"],
+      "properties": {
+        "type": { "const": "error" },
+        "code": {
+          "description": "helloRequired, unsupportedProtocol, messageTooLong, invalidMessage, unknownDevice, claimed, notClaimed, invalidColors; unknown values may be added.",
+          "type": "string"
+        },
+        "message": { "description": "A text for people.", "type": "string" },
+        "request": { "description": "The type of the message that failed.", "type": "string" },
+        "device": { "$ref": "#/$defs/handle" },
+        "owner": { "$ref": "#/$defs/owner" },
+        "supported": { "description": "The protocol versions the proxy speaks.", "type": "array", "items": { "type": "integer" } }
+      }
+    }
+  }
+}
