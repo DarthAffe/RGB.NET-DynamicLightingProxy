@@ -113,6 +113,8 @@ internal sealed class LineReader : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        if (_buffer.Length == 0) return;
+
         ArrayPool<byte>.Shared.Return(_buffer);
         _buffer = [];
         _start = 0;
