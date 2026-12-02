@@ -11,9 +11,11 @@ Ctrl+C ends it, the devices then go back to Windows.
 import argparse
 import asyncio
 import colorsys
+import ctypes
 import json
 import sys
 import time
+from ctypes import wintypes
 
 PROTOCOL = 1
 CLIENT = "Python rainbow"
@@ -105,6 +107,53 @@ class Rainbow:
             await asyncio.sleep(1 / FPS)
 
 
+def is_own_pipe(handle):
+    """Whether the pipe belongs to the user of this process.
+
+    The name of the pipe isn't reserved, while the proxy doesn't run another user could create it.
+    The proxy makes its user the owner of the pipe, so that's checked before anything is sent.
+    """
+    SE_KERNEL_OBJECT = 6
+    OWNER_SECURITY_INFORMATION = 1
+    TOKEN_QUERY = 8
+    TOKEN_USER = 1
+
+    advapi32 = ctypes.WinDLL("advapi32")
+    kernel32 = ctypes.WinDLL("kernel32")
+    advapi32.GetSecurityInfo.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p),
+                                         ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    advapi32.GetSecurityInfo.restype = wintypes.DWORD
+    advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi32.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    advapi32.EqualSid.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+
+    owner = ctypes.c_void_p()
+    descriptor = ctypes.c_void_p()
+    if advapi32.GetSecurityInfo(handle, SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, ctypes.byref(owner), None, None, None, ctypes.byref(descriptor)) != 0:
+        return False
+
+    token = wintypes.HANDLE()
+    try:
+        if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), TOKEN_QUERY, ctypes.byref(token)):
+            return False
+
+        size = wintypes.DWORD()
+        advapi32.GetTokenInformation(token, TOKEN_USER, None, 0, ctypes.byref(size))
+        user = ctypes.create_string_buffer(size.value)
+        if not advapi32.GetTokenInformation(token, TOKEN_USER, user, size, ctypes.byref(size)):
+            return False
+
+        # TOKEN_USER starts with the pointer to the SID of the user
+        return bool(advapi32.EqualSid(owner, ctypes.c_void_p.from_buffer(user)))
+    finally:
+        if token:
+            kernel32.CloseHandle(token)
+        kernel32.LocalFree(descriptor)
+
+
 def hue(h):
     r, g, b = colorsys.hsv_to_rgb(h % 1.0, 1.0, 1.0)
     return f"{round(r * 255):02X}{round(g * 255):02X}{round(b * 255):02X}"
@@ -123,6 +172,10 @@ async def main(pipe):
     writer = asyncio.StreamWriter(transport, protocol, reader, loop)
 
     try:
+        if not is_own_pipe(transport.get_extra_info("pipe").handle):
+            print("The pipe belongs to another user, that's not your proxy.")
+            return 1
+
         rainbow = Rainbow(reader, writer)
         rainbow.send({"type": "hello", "protocol": PROTOCOL, "client": CLIENT})
         welcome = await rainbow.receive()

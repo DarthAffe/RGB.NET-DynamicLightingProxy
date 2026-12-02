@@ -35,12 +35,13 @@ internal sealed class WinRtLampArrayBackend : ILampArrayBackend
     private readonly ILogger _logger;
     private readonly Lock _lock = new();
 
-    // by device id, the ones that are plugged in, and the ones of them that are read
-    private readonly HashSet<string> _present = [];
+    // by device id, the ones that are plugged in with the number of their read, and the ones of them that are read
+    private readonly Dictionary<string, int> _present = [];
     private readonly Dictionary<string, LampArrayDescription> _described = [];
 
     private DeviceWatcher? _watcher;
     private int _lastHandle;
+    private int _lastRead;
     private volatile LampArrayDescription[] _devices = [];
 
     /// <inheritdoc />
@@ -87,14 +88,19 @@ internal sealed class WinRtLampArrayBackend : ILampArrayBackend
 
     private void OnAdded(DeviceWatcher sender, DeviceInformation info)
     {
+        int read;
         lock (_lock)
-            if (!_present.Add(info.Id))
-                return;
+        {
+            if (_present.ContainsKey(info.Id)) return;
 
-        _ = Task.Run(() => DescribeAsync(info.Id, info.Name));
+            read = ++_lastRead;
+            _present.Add(info.Id, read);
+        }
+
+        _ = Task.Run(() => DescribeAsync(info.Id, info.Name, read));
     }
 
-    private async Task DescribeAsync(string id, string name)
+    private async Task DescribeAsync(string id, string name, int read)
     {
         LampArrayDescription? description;
         try
@@ -120,8 +126,8 @@ internal sealed class WinRtLampArrayBackend : ILampArrayBackend
 
         lock (_lock)
         {
-            // it was unplugged while it was read
-            if (!_present.Contains(id)) return;
+            // it was unplugged while it was read, or unplugged and plugged in again, then the newer read counts
+            if (!_present.TryGetValue(id, out int currentRead) || (currentRead != read)) return;
 
             description = description with { Handle = ++_lastHandle };
             _described[id] = description;

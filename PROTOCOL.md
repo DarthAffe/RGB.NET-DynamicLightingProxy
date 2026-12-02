@@ -11,6 +11,12 @@ Windows holds LampArray devices exclusively. Apps can only use them through `Win
 - Any number of clients can be connected at the same time. Each connection is a session of its own.
 - The pipe is in byte mode, the messages are framed as described below.
 
+### Checking the proxy
+The name of the pipe isn't reserved. While the proxy doesn't run, any process on the machine, also one of another user, can create a pipe with that name and wait for clients. A client should check that it's talking to its own user's proxy:
+
+- **Check the owner before sending anything.** The proxy makes the user it runs as the owner of its pipe, and only that user or an administrator can create a pipe with that owner. Read the owner of the opened pipe with `GetSecurityInfo` (`SE_KERNEL_OBJECT`, `OWNER_SECURITY_INFORMATION`) and compare it with the user of the own process (`TokenUser` of the process token, `WindowsIdentity.GetCurrent().User` in .NET). If they differ, close the pipe and treat the proxy as not running. [`samples/python/rainbow.py`](samples/python/rainbow.py) shows it with `ctypes`.
+- **Connect with identification-level security where possible**, so the other end can't act as the client: `SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION` in the flags of `CreateFile`, `TokenImpersonationLevel.Identification` for `NamedPipeClientStream` in .NET. Where that can't be set (Python's `asyncio`, for example), the owner check covers it, since a server can only act as a client after it read something from it.
+
 ## Framing
 - Every message is one JSON object on one line, UTF-8 without a byte order mark, ended by `\n`. `\r\n` is accepted, empty lines are ignored.
 - A line is at most 1 MiB long. The proxy closes the connection after a longer one.
@@ -155,7 +161,6 @@ A client connects, finds a keyboard with two lamps, makes it red and blue and le
 ← {"type":"welcome","protocol":1,"proxy":"1.0.0","devices":[{"device":1,"id":"…","name":"Keyboard","vendorId":4617,"productId":1,"version":1,"kind":"keyboard","size":{"width":38,"height":19,"depth":5},"minUpdateInterval":10,"available":null,"owner":null,"lamps":[…]}]}
 → {"type":"claim","device":1}
 ← {"type":"claimed","device":1}
-← {"type":"deviceChanged","device":1,"available":null,"owner":{"client":"Example","you":true}}
 ← {"type":"deviceChanged","device":1,"available":true,"owner":{"client":"Example","you":true}}
 → {"type":"colors","device":1,"colors":"FF00000000FF"}
 → {"type":"release","device":1}
