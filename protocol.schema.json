@@ -52,7 +52,7 @@
       "type": ["object", "null"],
       "required": ["client", "you"],
       "properties": {
-        "client": { "type": "string" },
+        "client": { "description": "The name from the hello of the owner, without control characters and at most 64 characters long.", "type": "string", "maxLength": 64 },
         "you": { "description": "True if it's the session that receives the message.", "type": "boolean" }
       }
     },
@@ -128,7 +128,7 @@
       "properties": {
         "type": { "const": "hello" },
         "protocol": { "type": "integer", "minimum": 1 },
-        "client": { "description": "The name shown to the user and to other clients.", "type": "string" }
+        "client": { "description": "The name shown to the user and to other clients. The proxy removes control characters and shortens it to 64 characters.", "type": "string" }
       }
     },
     "claim": {

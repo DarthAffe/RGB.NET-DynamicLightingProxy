@@ -28,6 +28,11 @@ internal sealed class SimulatedLampArrayBackend : ILampArrayBackend
     /// <inheritdoc />
     public IReadOnlyList<LampArrayDescription> Devices => _devices;
 
+    /// <summary>
+    /// Gets or sets what's awaited before a device is opened, with its handle. <c>false</c> fails the open. For the tests, opening a real device takes a moment.
+    /// </summary>
+    public Func<int, CancellationToken, Task<bool>>? Opening { get; set; }
+
     #endregion
 
     #region Events
@@ -146,14 +151,17 @@ internal sealed class SimulatedLampArrayBackend : ILampArrayBackend
     }
 
     /// <inheritdoc />
-    public Task<ILampArrayHandle?> OpenAsync(int handle, CancellationToken cancellationToken = default)
+    public async Task<ILampArrayHandle?> OpenAsync(int handle, CancellationToken cancellationToken = default)
     {
+        if ((Opening is { } opening) && !await opening(handle, cancellationToken).ConfigureAwait(false))
+            return null;
+
         SimulatedDevice? device;
         lock (_lock)
             if (!_plugged.TryGetValue(handle, out device))
-                return Task.FromResult<ILampArrayHandle?>(null);
+                return null;
 
-        return Task.FromResult<ILampArrayHandle?>(device.Open());
+        return device.Open();
     }
 
     /// <inheritdoc />

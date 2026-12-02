@@ -54,6 +54,7 @@ In short: an app says `hello`, gets all devices with their lamps (positions, key
 | A device is missing | Windows doesn't list it under Dynamic Lighting, so it doesn't support it (or Dynamic Lighting is off for it). |
 | A device is claimed but stays dark or shows the effect of Windows | The proxy isn't chosen under Background light control, the device is switched off in the settings, or an app in the foreground took it. The menu shows such a device as "not shown". |
 | A device shows the effect of Windows when the app stops | That's intended, devices nobody claims go back to Windows. |
+| The proxy quits right after its start | Another signed-in user runs it already. The pipe is the same for all users, so only one of them can run the proxy at a time. The log says so. |
 
 ## Development
 - `dotnet test` runs the tests of the protocol, the devices and the pipe server.

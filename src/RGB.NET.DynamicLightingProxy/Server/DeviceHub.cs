@@ -118,8 +118,6 @@ internal sealed class DeviceHub : IDisposable
                 // a claim that is still opening notices it once the open is done
                 if (TakeWriter(device) is LampArrayWriter writer)
                     writers.Add(writer);
-                else
-                    device.Owner = null;
 
                 Log.DeviceReleased(_logger, device.Description.Handle, session.ClientName);
                 SendChanged(device);
@@ -135,7 +133,8 @@ internal sealed class DeviceHub : IDisposable
     /// </summary>
     /// <param name="session">The session.</param>
     /// <param name="handle">The handle of the device.</param>
-    public async Task ClaimAsync(ClientSession session, int handle)
+    /// <param name="cancellationToken">The token of the session, it cancels opening the device.</param>
+    public async Task ClaimAsync(ClientSession session, int handle, CancellationToken cancellationToken)
     {
         DeviceState? device;
         lock (_lock)
@@ -164,7 +163,11 @@ internal sealed class DeviceHub : IDisposable
         ILampArrayHandle? opened = null;
         try
         {
-            opened = await _backend.OpenAsync(handle).ConfigureAwait(false);
+            opened = await _backend.OpenAsync(handle, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // the session ends or the proxy stops
         }
         catch (Exception ex)
         {
@@ -177,10 +180,14 @@ internal sealed class DeviceHub : IDisposable
             bool isStillClaimed = !_isDisposed && _devices.TryGetValue(handle, out DeviceState? current) && (current == device) && (device.Owner == session);
             if ((opened == null) || !isStillClaimed)
             {
-                if (isStillClaimed)
-                    device.Owner = null;
-
                 session.Send(CreateError(ErrorCodes.UNKNOWN_DEVICE, $"The device {handle} couldn't be opened.", ClaimMessage.TYPE, handle));
+
+                // clients that joined while it opened saw the owner in their welcome
+                if (isStillClaimed)
+                {
+                    device.Owner = null;
+                    SendChanged(device);
+                }
             }
             else
             {

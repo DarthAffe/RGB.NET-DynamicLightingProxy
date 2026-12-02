@@ -340,6 +340,76 @@ public sealed class ProxyServerTest
     }
 
     [TestMethod]
+    public async Task ClientNamesAreCleanedAndShortened()
+    {
+        await using TestProxy proxy = new();
+        await using TestClient owner = (await TestClient.JoinAsync(proxy.PipeName, " Bad\r\nName" + new string('x', 100))).client;
+        await using TestClient other = (await TestClient.JoinAsync(proxy.PipeName, " \t ")).client;
+        await ClaimAsync(owner, proxy.Keyboard.Handle);
+
+        string expected = "BadName" + new string('x', 64 - 7);
+        Assert.AreEqual(new DeviceOwner { Client = expected, You = false }, (await other.ReceiveAsync<DeviceChangedMessage>()).Owner);
+        CollectionAssert.AreEquivalent(new[] { expected, "unnamed" }, proxy.Server.GetStatus().Clients.ToArray());
+
+        // a surrogate pair at the end isn't split
+        await using TestClient emoji = (await TestClient.JoinAsync(proxy.PipeName, new string('x', 63) + "\U0001F600")).client;
+        await emoji.SendAsync(new ClaimMessage { Device = proxy.Strip.Handle });
+        await emoji.ReceiveAsync<ClaimedMessage>();
+        Assert.AreEqual(new DeviceOwner { Client = new string('x', 63), You = true }, (await emoji.ReceiveAsync<DeviceChangedMessage>()).Owner);
+    }
+
+    [TestMethod]
+    public async Task AFailedOpenFreesTheDeviceForEveryone()
+    {
+        await using TestProxy proxy = new();
+        TaskCompletionSource opening = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        proxy.Backend.Opening = (_, _) =>
+        {
+            opening.TrySetResult();
+            return opened.Task;
+        };
+
+        await using TestClient owner = (await TestClient.JoinAsync(proxy.PipeName, "Owner")).client;
+        await owner.SendAsync(new ClaimMessage { Device = proxy.Keyboard.Handle });
+        await opening.Task.WaitAsync(TestClient.TIMEOUT);
+
+        // a client joining while the device opens sees the owner already
+        (TestClient late, WelcomeMessage welcome) = await TestClient.JoinAsync(proxy.PipeName, "Late");
+        await using TestClient lateJoined = late;
+        Assert.AreEqual(new DeviceOwner { Client = "Owner", You = false }, welcome.Devices[0].Owner);
+
+        opened.SetResult(false);
+
+        await owner.ReceiveErrorAsync(ErrorCodes.UNKNOWN_DEVICE);
+        Assert.IsNull((await owner.ReceiveAsync<DeviceChangedMessage>()).Owner);
+        Assert.IsNull((await late.ReceiveAsync<DeviceChangedMessage>()).Owner);
+        Assert.IsEmpty(proxy.Backend.GetOpenHandles(proxy.Keyboard.Handle));
+    }
+
+    [TestMethod]
+    public async Task StoppingCancelsAnOpenThatHangs()
+    {
+        TestProxy proxy = new();
+        TaskCompletionSource opening = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        proxy.Backend.Opening = async (_, cancellationToken) =>
+        {
+            opening.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return true;
+        };
+
+        await using TestClient client = (await TestClient.JoinAsync(proxy.PipeName, "Test")).client;
+        await client.SendAsync(new ClaimMessage { Device = proxy.Keyboard.Handle });
+        await opening.Task.WaitAsync(TestClient.TIMEOUT);
+
+        await proxy.DisposeAsync().AsTask().WaitAsync(TestClient.TIMEOUT);
+
+        await client.ReadToEndAsync();
+        Assert.IsEmpty(proxy.Backend.GetOpenHandles(proxy.Keyboard.Handle));
+    }
+
+    [TestMethod]
     public async Task ASecondProxyCantTakeThePipe()
     {
         await using TestProxy proxy = new();

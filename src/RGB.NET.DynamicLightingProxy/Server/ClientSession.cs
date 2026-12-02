@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -21,6 +22,9 @@ internal sealed class ClientSession
 
     // the time the messages before a close get to leave
     private static readonly TimeSpan FLUSH_TIMEOUT = TimeSpan.FromSeconds(1);
+
+    // for a hello with a name that's empty once it's cleaned
+    private const string UNNAMED = "unnamed";
 
     #endregion
 
@@ -148,7 +152,7 @@ internal sealed class ClientSession
         switch (message)
         {
             case ClaimMessage claim:
-                await _hub.ClaimAsync(this, claim.Device).ConfigureAwait(false);
+                await _hub.ClaimAsync(this, claim.Device, _cts.Token).ConfigureAwait(false);
                 break;
 
             case ReleaseMessage release:
@@ -185,11 +189,29 @@ internal sealed class ClientSession
             return false;
         }
 
-        ClientName = hello.Client;
+        ClientName = CleanName(hello.Client);
         _hasJoined = true;
         Log.ClientJoined(_logger, Id, ClientName, hello.Protocol);
         _hub.Join(this, _proxyVersion);
         return true;
+    }
+
+    // the name goes into the messages to every client, the tray and the log
+    private static string CleanName(string name)
+    {
+        StringBuilder cleaned = new(Math.Min(name.Length, ProtocolConstants.MAX_CLIENT_NAME_LENGTH));
+        foreach (char c in name.AsSpan().Trim())
+        {
+            if (char.IsControl(c)) continue;
+
+            // a surrogate pair isn't split
+            if ((cleaned.Length == ProtocolConstants.MAX_CLIENT_NAME_LENGTH) || ((cleaned.Length == (ProtocolConstants.MAX_CLIENT_NAME_LENGTH - 1)) && char.IsHighSurrogate(c)))
+                break;
+
+            cleaned.Append(c);
+        }
+
+        return cleaned.Length == 0 ? UNNAMED : cleaned.ToString().TrimEnd();
     }
 
     private bool Close(string code, string message)

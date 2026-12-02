@@ -87,11 +87,16 @@ internal sealed class ProxyServer : IAsyncDisposable
             catch (Exception ex)
             {
                 Log.AcceptFailed(_logger, ex);
-                if (pipe != null)
-                    await pipe.DisposeAsync().ConfigureAwait(false);
 
-                pipe = null;
-                await Task.Delay(ACCEPT_RETRY_DELAY, _options.TimeProvider, cancellationToken).ConfigureAwait(false);
+                // the next instance comes first, so no other process can take the name in between
+                NamedPipeServerStream? failed = pipe;
+                pipe = TryCreatePipe();
+                if (failed != null)
+                    await failed.DisposeAsync().ConfigureAwait(false);
+
+                if (pipe == null)
+                    await Task.Delay(ACCEPT_RETRY_DELAY, _options.TimeProvider, cancellationToken).ConfigureAwait(false);
+
                 continue;
             }
 
@@ -112,6 +117,19 @@ internal sealed class ProxyServer : IAsyncDisposable
 
         if (pipe != null)
             await pipe.DisposeAsync().ConfigureAwait(false);
+    }
+
+    // null if it fails, the loop creates it again after the delay and logs why it failed
+    private NamedPipeServerStream? TryCreatePipe()
+    {
+        try
+        {
+            return NamedPipeFactory.Create(_options.PipeName, false);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     /// <summary>

@@ -113,7 +113,7 @@ The colors are still taken while a device isn't available. Once it is again, the
 ## Messages from the client
 | Type | Fields | Reply |
 |---|---|---|
-| `hello` | `protocol` (integer), `client` (string, the name shown to the user and to other clients) | `welcome` |
+| `hello` | `protocol` (integer), `client` (string, the name shown to the user and to other clients; the proxy removes control characters and shortens it to 64 characters) | `welcome` |
 | `claim` | `device` | `claimed` |
 | `release` | `device` | `released` |
 | `colors` | `device`, `colors` (string) | none |

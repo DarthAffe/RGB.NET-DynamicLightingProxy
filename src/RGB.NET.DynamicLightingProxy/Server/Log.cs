@@ -16,7 +16,7 @@ internal static partial class Log
     [LoggerMessage(EventId = 3, Level = LogLevel.Information, Message = "RGB.NET Dynamic Lighting Proxy stopped.")]
     public static partial void Stopped(ILogger logger);
 
-    [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "The pipe {PipeName} is taken, another proxy runs already.")]
+    [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "The pipe {PipeName} is taken, another proxy runs already. It may be the one of another signed-in user, only one user at a time can run the proxy.")]
     public static partial void PipeTaken(ILogger logger, Exception exception, string pipeName);
 
     [LoggerMessage(EventId = 200, Level = LogLevel.Information, Message = "Listening on the pipe {PipeName}.")]

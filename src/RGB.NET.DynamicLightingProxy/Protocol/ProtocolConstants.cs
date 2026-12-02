@@ -22,5 +22,10 @@ internal static class ProtocolConstants
     /// </summary>
     public const int MAX_LINE_LENGTH = 1024 * 1024;
 
+    /// <summary>
+    /// The maximum length of the name of a client, longer names are shortened.
+    /// </summary>
+    public const int MAX_CLIENT_NAME_LENGTH = 64;
+
     #endregion
 }
