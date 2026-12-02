@@ -12,7 +12,7 @@ internal static class TestMessages
 
     public const string DEVICE_ID = @"\\?\HID#VID_1209&PID_0001&Col01#9&14020e86&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";
 
-    public const string DEVICE_ADDED_LINE = """{"type":"deviceAdded","device":3,"id":"\\\\?\\HID#VID_1209&PID_0001&Col01#9&14020e86&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"RGB.NET LampArray test","vendorId":4617,"productId":1,"version":258,"kind":"keyboard","size":{"width":152,"height":76,"depth":5},"minUpdateInterval":10,"available":null,"owner":null,"lamps":[{"x":9.5,"y":9.5,"z":0,"purposes":["control"],"levels":{"red":255,"green":255,"blue":255,"intensity":1},"fixedColor":null,"latency":2,"virtualKey":65,"usage":4},{"x":9.5,"y":66.5,"z":0,"purposes":["status"],"levels":{"red":0,"green":0,"blue":0,"intensity":255},"fixedColor":"00FF00","latency":2,"virtualKey":0,"usage":0}]}""";
+    public const string DEVICE_ADDED_LINE = """{"type":"deviceAdded","device":3,"id":"\\\\?\\HID#VID_1209&PID_0001&Col01#9&14020e86&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"RGB.NET LampArray test","vendorId":4617,"productId":1,"version":258,"kind":"keyboard","size":{"width":152,"height":76,"depth":5},"minUpdateInterval":10,"available":null,"owner":null,"lamps":[{"x":9.5,"y":9.5,"z":0,"purposes":["control"],"levels":{"red":255,"green":255,"blue":255,"intensity":1},"fixedColor":null,"latency":2,"virtualKey":65,"usage":4},{"x":9.5,"y":66.5,"z":0,"purposes":["status"],"levels":{"red":0,"green":0,"blue":0,"intensity":0},"fixedColor":"00FF00","latency":2,"virtualKey":0,"usage":0}]}""";
 
     #endregion
 
@@ -48,7 +48,7 @@ internal static class TestMessages
                 {
                     X = 9.5, Y = 66.5, Z = 0,
                     Purposes = ["status"],
-                    Levels = new LampLevels { Red = 0, Green = 0, Blue = 0, Intensity = 255 },
+                    Levels = new LampLevels { Red = 0, Green = 0, Blue = 0, Intensity = 0 },
                     FixedColor = "00FF00",
                     Latency = 2,
                     VirtualKey = 0,

@@ -67,14 +67,14 @@ A device is one LampArray: a keyboard, a mouse, a strip, a case. A physical devi
 |---|---|---|
 | `x`, `y`, `z` | number | The position of the lamp from the top left front corner of the bounding box. |
 | `purposes` | array of strings | What the lamp is for: `control` (under a key or button), `accent`, `branding`, `status`, `illumination`, `presentation`. Empty if the device doesn't say. Treat a value you don't know as unknown. |
-| `levels` | object | How many levels each channel has: `red`, `green`, `blue` and `intensity`. Windows maps the 8-bit colors onto them. |
+| `levels` | object | How many levels each channel has: `red`, `green`, `blue` and `intensity`. Windows maps the 8-bit colors onto them. For a lamp with a `fixedColor` Windows reports 0 for all of them. |
 | `fixedColor` | string or null | The color of a lamp that can only be dimmed, `null` for a lamp that can show any color. For such a lamp only the brightness of the color sent counts. |
 | `latency` | number | How long the lamp takes to show a new color. |
 | `virtualKey` | integer | The Windows virtual key (`VK_…`) of the key the lamp is under, `0` for none. Windows derives it with the keyboard layout, so the same key has a different virtual key in different layouts (`Z` on a US keyboard is `VK_Y` with a German layout). |
 | `usage` | integer | The key the lamp is under as a HID keyboard usage (page 0x07), `0` for none. It names the key by its position, like a US keyboard would label it, whatever the layout. The proxy derives it from the virtual key with the default keyboard layout. Usage 0x31 (`\`, ANSI) and 0x32 (`#`, ISO) can't be told apart, both come as 0x31. |
 
 ```json
-{"type":"deviceAdded","device":3,"id":"\\\\?\\HID#VID_1209&PID_0001&Col01#9&14020e86&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"RGB.NET LampArray test","vendorId":4617,"productId":1,"version":258,"kind":"keyboard","size":{"width":152,"height":76,"depth":5},"minUpdateInterval":10,"available":null,"owner":null,"lamps":[{"x":9.5,"y":9.5,"z":0,"purposes":["control"],"levels":{"red":255,"green":255,"blue":255,"intensity":1},"fixedColor":null,"latency":2,"virtualKey":65,"usage":4},{"x":9.5,"y":66.5,"z":0,"purposes":["status"],"levels":{"red":0,"green":0,"blue":0,"intensity":255},"fixedColor":"00FF00","latency":2,"virtualKey":0,"usage":0}]}
+{"type":"deviceAdded","device":3,"id":"\\\\?\\HID#VID_1209&PID_0001&Col01#9&14020e86&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}","name":"RGB.NET LampArray test","vendorId":4617,"productId":1,"version":258,"kind":"keyboard","size":{"width":152,"height":76,"depth":5},"minUpdateInterval":10,"available":null,"owner":null,"lamps":[{"x":9.5,"y":9.5,"z":0,"purposes":["control"],"levels":{"red":255,"green":255,"blue":255,"intensity":1},"fixedColor":null,"latency":2,"virtualKey":65,"usage":4},{"x":9.5,"y":66.5,"z":0,"purposes":["status"],"levels":{"red":0,"green":0,"blue":0,"intensity":0},"fixedColor":"00FF00","latency":2,"virtualKey":0,"usage":0}]}
 ```
 
 ## Claims

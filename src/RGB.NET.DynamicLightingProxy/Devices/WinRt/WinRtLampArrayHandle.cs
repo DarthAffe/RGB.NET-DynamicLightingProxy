@@ -1,0 +1,109 @@
+using System;
+using System.Threading.Tasks;
+using Windows.Devices.Lights;
+using Windows.UI;
+
+namespace RGB.NET.DynamicLightingProxy.Devices;
+
+/// <summary>
+/// Represents a LampArray of Windows the proxy holds.
+/// </summary>
+internal sealed class WinRtLampArrayHandle : ILampArrayHandle
+{
+    #region Constants
+
+    private static readonly TimeSpan SECOND_COLLECTION_DELAY = TimeSpan.FromMilliseconds(250);
+
+    #endregion
+
+    #region Properties & Fields
+
+    private LampArray? _lampArray;
+
+    /// <inheritdoc />
+    public bool IsAvailable => _lampArray?.IsAvailable ?? false;
+
+    #endregion
+
+    #region Events
+
+    /// <inheritdoc />
+    public event Action<bool>? AvailabilityChanged;
+
+    #endregion
+
+    #region Constructors
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="WinRtLampArrayHandle"/> class.
+    /// </summary>
+    /// <param name="lampArray">The LampArray. Nothing else may keep it, so disposing the handle releases it.</param>
+    public WinRtLampArrayHandle(LampArray lampArray)
+    {
+        this._lampArray = lampArray;
+        lampArray.AvailabilityChanged += OnAvailabilityChanged;
+    }
+
+    #endregion
+
+    #region Methods
+
+    private void OnAvailabilityChanged(LampArray sender, object args)
+    {
+        if (_lampArray == null) return;
+
+        AvailabilityChanged?.Invoke(sender.IsAvailable);
+    }
+
+    /// <inheritdoc />
+    public void SetColors(ReadOnlySpan<int> indices, ReadOnlySpan<byte> rgb)
+    {
+        LampArray lampArray = _lampArray ?? throw new ObjectDisposedException(nameof(WinRtLampArrayHandle));
+
+        // WinRT takes arrays, they have to be as long as the lamps written
+        Color[] colors = new Color[indices.Length];
+        for (int i = 0; i < colors.Length; i++)
+            colors[i] = Color.FromArgb(255, rgb[i * 3], rgb[(i * 3) + 1], rgb[(i * 3) + 2]);
+
+        lampArray.SetColorsForIndices(colors, indices.ToArray());
+    }
+
+    /// <summary>
+    /// Releases the LampArrays nothing references anymore, so Windows takes their devices back.
+    /// </summary>
+    /// <remarks>
+    /// The projection keeps a COM reference per interface it used (ILampArray, ILampArray2 for the availability, ...), they are only released
+    /// together once its wrapper is collected. Disposing the wrapper's native object only releases one of them, so the device stays taken.
+    /// Right after FromIdAsync completed, its operation still holds the LampArray while it calls its completion handler, so it's collected
+    /// a second time a moment later.
+    /// It's a full collection, but it only runs when a device is read or released.
+    /// </remarks>
+    public static void ReleaseUnreferenced()
+    {
+        Collect();
+        _ = Task.Delay(SECOND_COLLECTION_DELAY).ContinueWith(_ => Collect(), TaskScheduler.Default);
+    }
+
+    private static void Collect()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        LampArray? lampArray = _lampArray;
+        if (lampArray == null) return;
+
+        _lampArray = null;
+        lampArray.AvailabilityChanged -= OnAvailabilityChanged;
+
+        // the local has to be gone before the collection
+        lampArray = null;
+        ReleaseUnreferenced();
+    }
+
+    #endregion
+}
