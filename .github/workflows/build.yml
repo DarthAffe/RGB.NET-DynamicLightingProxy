@@ -1,0 +1,34 @@
+name: Proxy
+
+on:
+  push:
+    paths-ignore:
+    - 'tests/firmware/**'
+    - '.github/workflows/firmware.yml'
+  pull_request:
+    paths-ignore:
+    - 'tests/firmware/**'
+    - '.github/workflows/firmware.yml'
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+    - name: Test
+      run: dotnet test RGB.NET.DynamicLightingProxy.slnx -c Release
+    # NativeAOT, without makeappx and signing: the layout can be registered in Developer Mode (see the README)
+    - name: Build the layout
+      shell: pwsh
+      run: ./build.ps1 -Layout
+    - name: Upload the layout
+      uses: actions/upload-artifact@v7
+      with:
+        name: RGB.NET.DynamicLightingProxy
+        path: out/layout
+        if-no-files-found: error
