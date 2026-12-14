@@ -11,6 +11,7 @@
 # back it up (Export-PfxCertificate with a password, kept offline) and never commit or upload it. A new certificate (lost key, expired)
 # means every user has to trust the new one with Install.cmd again.
 # The version comes from the csproj.
+# Needs the .NET 10 SDK, the Windows SDK (makeappx, signtool) and the C++ build tools of Visual Studio (NativeAOT).
 # Run it with: powershell -ExecutionPolicy Bypass -File build.ps1
 
 param(

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/DarthAffe/RGB.NET-DynamicLightingProxy/protocol.schema.json",
+  "$id": "https://raw.githubusercontent.com/DarthAffe/RGB.NET-DynamicLightingProxy/master/protocol.schema.json",
   "title": "RGB.NET Dynamic Lighting Proxy, protocol v1",
   "description": "One message of the protocol, see PROTOCOL.md. Fields that aren't listed are allowed, receivers ignore them.",
   "oneOf": [

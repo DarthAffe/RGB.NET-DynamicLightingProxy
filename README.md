@@ -7,7 +7,7 @@ Windows only hands the background control of LampArrays to packaged apps that de
 It needs Windows 11 23H2 (22631) or newer, tested with 24H2 (26100).
 
 ## Install
-1. Download `RGB.NET.DynamicLightingProxy_<version>.zip` from the releases and extract it into an empty folder.
+1. Download `RGB.NET.DynamicLightingProxy_<version>.zip` from the [latest release](https://github.com/DarthAffe/RGB.NET-DynamicLightingProxy/releases/latest) and extract it into an empty folder.
 2. Run `Install.cmd`. Windows may warn that it's from the internet or unknown ("Windows protected your PC" › More info › Run anyway).
 3. Read what it says, compare the thumbprint it shows with the one below and type `yes`. Windows asks for administrator rights once, for the certificate.
 
@@ -71,16 +71,3 @@ In short: an app says `hello`, gets all devices with their lamps (positions, key
 - `dotnet test` runs the tests of the protocol, the devices and the pipe server.
 - `--simulate` starts the proxy with a simulated keyboard and strip instead of the devices of Windows, `--pipe <name>` on another pipe. Both work without the package, the log is in `%LOCALAPPDATA%\RGB.NET.DynamicLightingProxy` then.
 - [tests/firmware](tests/firmware/README.md) is a LampArray keyboard for a Raspberry Pi Pico, to test with a real device.
-
-## Releases
-Needs the .NET 10 SDK, the Windows SDK (makeappx, signtool) and the C++ build tools of Visual Studio (NativeAOT).
-```
-powershell -ExecutionPolicy Bypass -File build.ps1
-```
-builds `out\RGB.NET.DynamicLightingProxy_<version>.zip` (and the same files in `out\release`): the package, signed with the certificate of the releases and timestamped, the certificate without its key, and [Install.cmd / Uninstall.cmd](package/install). Upload the zip to the release and put the thumbprint into its notes.
-
-The certificate's key is in the certificate store of the user who builds (CurrentUser\My) and is what users trust:
-- Back it up once, password protected and offline: `Export-PfxCertificate -Cert Cert:\CurrentUser\My\<thumbprint> -FilePath <file>.pfx -Password (Read-Host -AsSecureString)`. Without it, every user has to trust a new certificate.
-- Never commit it, upload it or put it into CI.
-- If `build.ps1` makes a new certificate (it warns), update the table under [The certificate](#the-certificate).
-- [package/AppxManifest.xml](package/AppxManifest.xml) names the certificate as its Publisher. Changing it changes the identity of the package, and users would have to uninstall first.
