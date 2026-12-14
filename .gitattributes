@@ -1,0 +1,2 @@
+# cmd reads its scripts line by line, it needs CRLF
+*.cmd text eol=crlf

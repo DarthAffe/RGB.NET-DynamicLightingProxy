@@ -6,8 +6,10 @@
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
          IgnorableNamespaces="uap uap3 desktop rescap">
 
-  <!-- the publisher has to be the subject of the certificate the package is signed with, build.ps1 sets the version from the csproj -->
-  <Identity Name="RGBNET.DynamicLightingProxy" Publisher="CN=RGB.NET Dynamic Lighting Proxy Prototype" Version="0.0.0.0" ProcessorArchitecture="x64" />
+  <!-- the publisher is the subject of the self-signed certificate of the releases (build.ps1), users trust it with Install.cmd.
+       Changing it changes the identity of the package: users would have to uninstall and trust a new certificate.
+       build.ps1 sets the version from the csproj. -->
+  <Identity Name="RGBNET.DynamicLightingProxy" Publisher="CN=RGB.NET Dynamic Lighting Proxy" Version="0.0.0.0" ProcessorArchitecture="x64" />
 
   <Properties>
     <DisplayName>RGB.NET Dynamic Lighting Proxy</DisplayName>
@@ -15,8 +17,9 @@
     <Logo>Images\StoreLogo.png</Logo>
   </Properties>
 
+  <!-- Dynamic Lighting came with 23H2 (it was only an update for some 22621 builds), older builds can't install the app -->
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22621.0" MaxVersionTested="10.0.26100.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22631.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
   <Resources>

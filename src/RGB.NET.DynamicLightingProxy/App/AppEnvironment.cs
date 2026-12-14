@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using Windows.ApplicationModel;
+using Windows.ApplicationModel.Activation;
 using Windows.Storage;
 
 namespace RGB.NET.DynamicLightingProxy.App;
@@ -36,6 +38,24 @@ internal static partial class AppEnvironment
     {
         uint length = 0;
         return GetCurrentPackageFullName(ref length, null) != APPMODEL_ERROR_NO_PACKAGE;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether Windows started the proxy at sign-in (the startup task), not the user.
+    /// </summary>
+    /// <returns><c>true</c> if it was the startup task; <c>false</c> if the user started it, or if the proxy isn't a package.</returns>
+    public static bool IsStartedWithWindows()
+    {
+        if (!IsPackaged) return false;
+
+        try
+        {
+            return AppInstance.GetActivatedEventArgs()?.Kind == ActivationKind.StartupTask;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>

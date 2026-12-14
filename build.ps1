@@ -1,16 +1,24 @@
 # Builds the proxy (NativeAOT, win-x64) and packages it.
-#   .\build.ps1            out\RGB.NET.DynamicLightingProxy.msix, signed with a self-signed certificate (made once in CurrentUser\My).
-#                          Trust it once in an admin prompt:  Import-Certificate -FilePath out\proxy.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
-#                          Then:  Add-AppxPackage out\RGB.NET.DynamicLightingProxy.msix
+#   .\build.ps1            the release: out\release (what the zip holds) and out\RGB.NET.DynamicLightingProxy_<version>.zip with
+#                          - the package, signed with the self-signed certificate of the releases and timestamped,
+#                          - the certificate (.cer, without its key),
+#                          - Install.cmd / Uninstall.cmd (package\install), which explain the certificate and ask before they change anything.
+#                          Publish the thumbprint it prints in the README (Install) when the certificate is new.
 #   .\build.ps1 -Register  registers out\layout instead, without a certificate. Needs Developer Mode, the proxy then runs from out\layout.
 #   .\build.ps1 -Layout    only out\layout, the unsigned files of the package (what CI uploads).
-# The version comes from the csproj, the publisher (and so the subject of the certificate) from package\AppxManifest.xml.
+#
+# The certificate is made once in CurrentUser\My, its subject is the Publisher of package\AppxManifest.xml. Its key is what users trust:
+# back it up (Export-PfxCertificate with a password, kept offline) and never commit or upload it. A new certificate (lost key, expired)
+# means every user has to trust the new one with Install.cmd again.
+# The version comes from the csproj.
 # Run it with: powershell -ExecutionPolicy Bypass -File build.ps1
 
 param(
     [string]$Configuration = "Release",
     [switch]$Register,
-    [switch]$Layout
+    [switch]$Layout,
+    # the signature stays valid after the certificate expired, but only with a timestamp. Only sends the hash of the signature.
+    [string]$TimestampUrl = "http://timestamp.digicert.com"
 )
 
 $ErrorActionPreference = "Stop"
@@ -20,8 +28,7 @@ $project = Join-Path $root "src\RGB.NET.DynamicLightingProxy"
 $out = Join-Path $root "out"
 $publish = Join-Path $out "publish"
 $layoutDir = Join-Path $out "layout"
-$msix = Join-Path $out "RGB.NET.DynamicLightingProxy.msix"
-$cer = Join-Path $out "proxy.cer"
+$release = Join-Path $out "release"
 
 # NativeAOT finds the C++ build tools through vswhere, which is only in the folder of the VS installer
 $installer = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer"
@@ -71,18 +78,39 @@ if ($null -eq $sdk) { throw "No Windows SDK with makeappx.exe found." }
 $makeappx = Join-Path $sdk.FullName "x64\makeappx.exe"
 $signtool = Join-Path $sdk.FullName "x64\signtool.exe"
 
+# the certificate of the releases: the one that's valid the longest
+$cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { ($_.Subject -eq $publisher) -and $_.HasPrivateKey -and ($_.NotAfter -gt (Get-Date)) } |
+        Sort-Object NotAfter -Descending | Select-Object -First 1
+if ($null -eq $cert) {
+    $cert = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 `
+        -NotAfter (Get-Date).AddYears(5) -FriendlyName "RGB.NET Dynamic Lighting Proxy (releases)" -CertStoreLocation Cert:\CurrentUser\My `
+        -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+    Write-Warning "Made a new certificate ($($cert.Thumbprint)). Users have to trust it with Install.cmd again: put its thumbprint into the README and back up its key."
+}
+
+if (Test-Path $release) { Remove-Item $release -Recurse -Force }
+New-Item -ItemType Directory -Force $release | Out-Null
+$msix = Join-Path $release "RGB.NET.DynamicLightingProxy_$version.msix"
+$cer = Join-Path $release "RGB.NET.DynamicLightingProxy.cer"
+
 & $makeappx pack /o /d $layoutDir /p $msix
 if ($LASTEXITCODE -ne 0) { throw "makeappx failed." }
 
-$cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq $publisher } | Select-Object -First 1
-if ($null -eq $cert) {
-    $cert = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature -FriendlyName "RGB.NET Dynamic Lighting Proxy (local builds)" `
-        -CertStoreLocation Cert:\CurrentUser\My -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+if ($TimestampUrl) {
+    & $signtool sign /fd SHA256 /sha1 $cert.Thumbprint /tr $TimestampUrl /td SHA256 $msix
 }
-Export-Certificate -Cert $cert -FilePath $cer | Out-Null
-
-& $signtool sign /fd SHA256 /sha1 $cert.Thumbprint $msix
+else {
+    Write-Warning "The package isn't timestamped, it can't be installed anymore once the certificate expired ($($cert.NotAfter))."
+    & $signtool sign /fd SHA256 /sha1 $cert.Thumbprint $msix
+}
 if ($LASTEXITCODE -ne 0) { throw "signtool failed." }
 
-Write-Host "Package $version`: $msix"
-Write-Host "Certificate: $cer"
+Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+Copy-Item (Join-Path $root "package\install\*") $release
+
+$zip = Join-Path $out "RGB.NET.DynamicLightingProxy_$version.zip"
+if (Test-Path $zip) { Remove-Item $zip -Force }
+Compress-Archive -Path (Join-Path $release "*") -DestinationPath $zip
+
+Write-Host "Release $version`: $zip"
+Write-Host "Certificate: $($cert.Subject), thumbprint $($cert.Thumbprint), valid until $($cert.NotAfter.ToString('yyyy-MM-dd'))"

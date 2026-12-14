@@ -17,7 +17,8 @@ namespace RGB.NET.DynamicLightingProxy.Tray;
 /// </summary>
 /// <remarks>
 /// It owns the message loop of the thread that calls <see cref="Run"/>. The window it needs is a hidden top-level window, since only those get
-/// TaskbarCreated (the icon is added again after Explorer restarted) and the end of the session.
+/// TaskbarCreated (the icon is added again after Explorer restarted) and the end of the session. Its name is the name of the instance, so a
+/// second start finds it (<see cref="Announce"/>).
 /// </remarks>
 internal sealed unsafe class TrayIcon : IDisposable
 {
@@ -27,6 +28,10 @@ internal sealed unsafe class TrayIcon : IDisposable
     private const string SETTINGS_URI = "ms-settings:personalization-lighting";
 
     private const uint WM_TRAY = WM_APP + 1;
+
+    // sent by a second start, it's only sent to windows of this class
+    private const uint WM_ANNOUNCE = WM_APP + 2;
+
     private const uint ICON_ID = 1;
     private const nuint TIMER_ID = 1;
     private const uint TIMER_INTERVAL_MS = 2000;
@@ -47,6 +52,7 @@ internal sealed unsafe class TrayIcon : IDisposable
     // the window procedure is static, there's one tray icon
     private static TrayIcon? _current;
 
+    private readonly string _instanceName;
     private readonly Func<ProxyStatus> _getStatus;
     private readonly string _title;
     private readonly string _logPath;
@@ -65,12 +71,14 @@ internal sealed unsafe class TrayIcon : IDisposable
     /// <summary>
     /// Initializes a new instance of the <see cref="TrayIcon"/> class.
     /// </summary>
+    /// <param name="instanceName">The name a second start finds the proxy by, see <see cref="Announce"/>.</param>
     /// <param name="getStatus">Gets what the proxy does right now.</param>
     /// <param name="title">The name and version of the proxy.</param>
     /// <param name="logPath">The path of the log.</param>
     /// <param name="logger">The logger.</param>
-    public TrayIcon(Func<ProxyStatus> getStatus, string title, string logPath, ILogger logger)
+    public TrayIcon(string instanceName, Func<ProxyStatus> getStatus, string title, string logPath, ILogger logger)
     {
+        this._instanceName = instanceName;
         this._getStatus = getStatus;
         this._title = title;
         this._logPath = logPath;
@@ -82,15 +90,32 @@ internal sealed unsafe class TrayIcon : IDisposable
     #region Methods
 
     /// <summary>
+    /// Lets the tray icon of a running proxy show that it runs and where its icon is.
+    /// </summary>
+    /// <param name="instanceName">The name of the instance, as the running proxy got it.</param>
+    /// <returns><c>true</c> if the running proxy was found; <c>false</c> if it hasn't shown its icon yet or doesn't run.</returns>
+    public static bool Announce(string instanceName)
+    {
+        nint window;
+        fixed (char* className = CLASS_NAME)
+        fixed (char* windowName = instanceName)
+            window = FindWindowW(className, windowName);
+
+        return (window != 0) && PostMessageW(window, WM_ANNOUNCE, 0, 0);
+    }
+
+    /// <summary>
     /// Shows the icon and runs the message loop until <see cref="Quit"/> is called or the session ends.
     /// </summary>
+    /// <param name="announce">A value indicating whether the icon shows that the proxy runs, for a start by the user.</param>
     /// <exception cref="Win32Exception">The window couldn't be created.</exception>
-    public void Run()
+    public void Run(bool announce)
     {
         if (Interlocked.CompareExchange(ref _current, this, null) != null) throw new InvalidOperationException("There's a tray icon already.");
 
         nint instance = GetModuleHandleW(null);
         fixed (char* className = CLASS_NAME)
+        fixed (char* windowName = _instanceName)
         {
             WNDCLASSEXW windowClass = new()
             {
@@ -102,7 +127,7 @@ internal sealed unsafe class TrayIcon : IDisposable
 
             if (RegisterClassExW(windowClass) == 0) throw new Win32Exception();
 
-            _window = CreateWindowExW(0, className, className, 0, 0, 0, 0, 0, 0, 0, instance, 0);
+            _window = CreateWindowExW(0, className, windowName, 0, 0, 0, 0, 0, 0, 0, instance, 0);
             if (_window == 0) throw new Win32Exception();
         }
 
@@ -111,6 +136,8 @@ internal sealed unsafe class TrayIcon : IDisposable
         _tip = CreateTip(_getStatus());
         AddIcon();
         SetTimer(_window, TIMER_ID, TIMER_INTERVAL_MS, 0);
+        if (announce)
+            ShowRunning();
 
         while (GetMessageW(out MSG message, 0, 0, 0) > 0)
         {
@@ -161,6 +188,10 @@ internal sealed unsafe class TrayIcon : IDisposable
 
             case WM_TIMER:
                 Update();
+                return 0;
+
+            case WM_ANNOUNCE:
+                ShowRunning();
                 return 0;
 
             case WM_QUERYENDSESSION:
@@ -310,13 +341,20 @@ internal sealed unsafe class TrayIcon : IDisposable
         }
     }
 
+    // the icon of a new app is hidden in the overflow of the notification area, without this a start from the start menu shows nothing
+    private void ShowRunning()
+        => ShowHint("RGB.NET Dynamic Lighting Proxy is running",
+                    "Its icon is in the notification area (behind the arrow if it's hidden). If you haven't yet, pick RGB.NET under 'Background light control' in the Dynamic Lighting settings. Click to open them.");
+
+    // clicking it opens the Dynamic Lighting settings (NIN_BALLOONUSERCLICK)
     private void ShowHint(string title, string text)
     {
         NOTIFYICONDATAW data = CreateData(NIF_INFO);
         SetText(data.szInfoTitle, 64, title);
         SetText(data.szInfo, 256, text);
         data.dwInfoFlags = NIIF_INFO;
-        Shell_NotifyIconW(NIM_MODIFY, data);
+        if (!Shell_NotifyIconW(NIM_MODIFY, data))
+            Log.HintNotShown(_logger, title);
     }
 
     private void AddIcon()

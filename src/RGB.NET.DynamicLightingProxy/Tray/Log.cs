@@ -19,5 +19,8 @@ internal static partial class Log
     [LoggerMessage(EventId = 302, Level = LogLevel.Error, Message = "The tray icon failed to handle a message.")]
     public static partial void TrayFailed(ILogger logger, Exception exception);
 
+    [LoggerMessage(EventId = 303, Level = LogLevel.Warning, Message = "The notification '{Title}' couldn't be shown.")]
+    public static partial void HintNotShown(ILogger logger, string title);
+
     #endregion
 }

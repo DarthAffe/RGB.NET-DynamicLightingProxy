@@ -17,7 +17,8 @@ namespace RGB.NET.DynamicLightingProxy;
 /// </summary>
 /// <remarks>
 /// Arguments: --simulate (simulated devices instead of the ones of Windows), --pipe &lt;name&gt; (another pipe than the one of the protocol).
-/// It runs until it's ended through its tray icon or the session ends. A second start with the same pipe ends right away.
+/// It runs until it's ended through its tray icon or the session ends. A second start with the same pipe ends right away, after it let the running
+/// proxy show that it runs.
 /// </remarks>
 internal static class Program
 {
@@ -35,9 +36,18 @@ internal static class Program
         string pipeName = GetValue(args, "--pipe") ?? ProtocolConstants.PIPE_NAME;
         string version = GetVersion();
 
-        // one proxy per pipe in the session, a second start (from the start menu or with Windows) just leaves
+        // a start by the user shows that the proxy runs, its icon is hidden in the overflow of the notification area at first
+        bool isStartedByUser = !AppEnvironment.IsStartedWithWindows();
+
+        // one proxy per pipe in the session, a second start leaves, from the start menu it lets the running one show itself
         using Mutex instance = new(true, $@"Local\{pipeName}.Instance", out bool isFirst);
-        if (!isFirst) return 0;
+        if (!isFirst)
+        {
+            if (isStartedByUser)
+                TrayIcon.Announce(pipeName);
+
+            return 0;
+        }
 
         using FileLogger logger = new(AppEnvironment.PrepareLogFile());
         Server.Log.Starting(logger, version, simulate ? " with simulated devices" : string.Empty, AppEnvironment.IsPackaged);
@@ -56,8 +66,8 @@ internal static class Program
                 return 1;
             }
 
-            using TrayIcon tray = new(server.GetStatus, $"{NAME} {version}{(simulate ? " (simulated)" : string.Empty)}", logger.Path, logger);
-            tray.Run();
+            using TrayIcon tray = new(pipeName, server.GetStatus, $"{NAME} {version}{(simulate ? " (simulated)" : string.Empty)}", logger.Path, logger);
+            tray.Run(isStartedByUser);
         }
         finally
         {

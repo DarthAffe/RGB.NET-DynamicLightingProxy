@@ -69,6 +69,9 @@ internal static unsafe partial class NativeMethods
     public static partial bool DestroyWindow(nint window);
 
     [LibraryImport("user32.dll")]
+    public static partial nint FindWindowW(char* className, char* windowName);
+
+    [LibraryImport("user32.dll")]
     public static partial nint DefWindowProcW(nint window, uint message, nint wParam, nint lParam);
 
     [LibraryImport("user32.dll")]

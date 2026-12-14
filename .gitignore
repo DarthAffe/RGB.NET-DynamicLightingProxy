@@ -4,3 +4,4 @@ out/
 .vs/
 *.user
 build/
+__pycache__/
